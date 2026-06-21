@@ -1,10 +1,16 @@
 <?php
 require_once __DIR__ . '/auth_helper.php';
 
-// Proteksi halaman: Hanya Ketua Tim yang boleh mengedit tugas
-protect_page(['leader']);
+// Proteksi halaman: Izinkan Ketua Tim dan Anggota
+protect_page(['leader', 'member']);
 
 $user = get_current_user_info();
+
+// Cek kepemimpinan secara dinamis
+if (!is_group_leader($pdo, $user['id'])) {
+    header("Location: dashboard.php?status=error&msg=" . urlencode("Akses ditolak. Anda bukan Ketua Kelompok."));
+    exit;
+}
 $id = $_GET['id'] ?? '';
 
 if (empty($id)) {
@@ -24,7 +30,7 @@ try {
     $stmt = $pdo->prepare("SELECT * FROM tasks WHERE id = ?");
     $stmt->execute([$id]);
     $task = $stmt->fetch();
-    
+
     if (!$task) {
         header("Location: dashboard.php?status=error&msg=Tugas tidak ditemukan.");
         exit;
@@ -46,6 +52,7 @@ try {
 ?>
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -58,6 +65,7 @@ try {
     <link rel="stylesheet" href="css/style.css">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1'><path d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z'/></svg>">
 </head>
+
 <body class="bg-gradient-to-tr from-slate-950 via-slate-900 to-indigo-950 text-slate-100 min-h-screen font-sans flex flex-col justify-between overflow-x-hidden relative">
 
     <!-- Ornamen Latar Belakang -->
@@ -100,16 +108,16 @@ try {
                 <div>
                     <label for="title" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Judul Tugas</label>
                     <input type="text" name="title" id="title" value="<?= htmlspecialchars($task['title']) ?>" required
-                           class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-750 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
-                           placeholder="Masukkan judul tugas...">
+                        class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-750 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
+                        placeholder="Masukkan judul tugas...">
                 </div>
 
                 <!-- Deskripsi -->
                 <div>
                     <label for="description" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Deskripsi Tugas</label>
                     <textarea name="description" id="description" rows="4" required
-                              class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-750 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
-                              placeholder="Detail pengerjaan..."><?= htmlspecialchars($task['description']) ?></textarea>
+                        class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-750 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
+                        placeholder="Detail pengerjaan..."><?= htmlspecialchars($task['description']) ?></textarea>
                 </div>
 
                 <!-- Grid: Deadline, Prioritas, Status -->
@@ -118,7 +126,7 @@ try {
                     <div>
                         <label for="deadline" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Deadline</label>
                         <input type="date" name="deadline" id="deadline" value="<?= $task['deadline'] ?>" required
-                               class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-750 text-white focus:outline-none focus:border-indigo-500 text-sm">
+                            class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-750 text-white focus:outline-none focus:border-indigo-500 text-sm">
                     </div>
 
                     <!-- Prioritas -->
@@ -126,13 +134,15 @@ try {
                         <label for="priority" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Prioritas</label>
                         <div class="relative">
                             <select name="priority" id="priority" required
-                                    class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-750 text-white focus:outline-none focus:border-indigo-500 text-sm appearance-none cursor-pointer">
+                                class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-750 text-white focus:outline-none focus:border-indigo-500 text-sm appearance-none cursor-pointer">
                                 <option value="low" <?= $task['priority'] === 'low' ? 'selected' : '' ?>>Rendah (Low)</option>
                                 <option value="medium" <?= $task['priority'] === 'medium' ? 'selected' : '' ?>>Sedang (Medium)</option>
                                 <option value="high" <?= $task['priority'] === 'high' ? 'selected' : '' ?>>Tinggi (High)</option>
                             </select>
                             <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-slate-400">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                </svg>
                             </div>
                         </div>
                     </div>
@@ -142,49 +152,41 @@ try {
                         <label for="status" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Status Tugas</label>
                         <div class="relative">
                             <select name="status" id="status" required
-                                    class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-750 text-white focus:outline-none focus:border-indigo-500 text-sm appearance-none cursor-pointer">
+                                class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-750 text-white focus:outline-none focus:border-indigo-500 text-sm appearance-none cursor-pointer">
                                 <option value="belum_mulai" <?= $task['status'] === 'belum_mulai' ? 'selected' : '' ?>>Belum Mulai</option>
                                 <option value="sedang_dikerjakan" <?= $task['status'] === 'sedang_dikerjakan' ? 'selected' : '' ?>>Sedang Dikerjakan</option>
                                 <option value="uji_peninjauan" <?= $task['status'] === 'uji_peninjauan' ? 'selected' : '' ?>>Uji Peninjauan</option>
                                 <option value="selesai" <?= $task['status'] === 'selesai' ? 'selected' : '' ?>>Selesai</option>
                             </select>
                             <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-slate-400">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                </svg>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Peran Pelaksana Tugas -->
-                <div>
-                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Peran Pelaksana Tugas</label>
-                    <div class="grid grid-cols-2 gap-3">
-                        <label class="flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors <?= $task['assigned_role'] === 'leader' ? 'border-indigo-500/50 bg-slate-900' : 'border-slate-700 bg-slate-900/60' ?>">
-                            <input type="radio" name="assigned_role" value="leader" <?= $task['assigned_role'] === 'leader' ? 'checked' : '' ?> required class="text-indigo-600 focus:ring-0">
-                            <span class="text-xs font-bold text-slate-300">Ketua Tim</span>
-                        </label>
-                        <label class="flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors <?= $task['assigned_role'] === 'member' ? 'border-indigo-500/50 bg-slate-900' : 'border-slate-700 bg-slate-900/60' ?>">
-                            <input type="radio" name="assigned_role" value="member" <?= $task['assigned_role'] === 'member' ? 'checked' : '' ?> required class="text-indigo-600 focus:ring-0">
-                            <span class="text-xs font-bold text-slate-300">Anggota</span>
-                        </label>
-                    </div>
-                </div>
+                <!-- Peran pelaksana diatur otomatis secara dinamis -->
+                <input type="hidden" name="assigned_role" value="member">
 
                 <!-- Penugasan Anggota -->
                 <div>
                     <label for="assigned_to" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Pilih Personil Tim</label>
                     <div class="relative">
                         <select name="assigned_to" id="assigned_to" required
-                                class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-750 text-white focus:outline-none focus:border-indigo-500 text-sm appearance-none cursor-pointer">
+                            class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-750 text-white focus:outline-none focus:border-indigo-500 text-sm appearance-none cursor-pointer">
                             <option value="">-- Pilih Anggota / Ketua Tim --</option>
                             <?php foreach ($team_members as $member): ?>
                                 <option value="<?= $member['id'] ?>" <?= $task['assigned_to'] == $member['id'] ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($member['username']) ?> (<?= $member['role'] === 'leader' ? 'Ketua Tim' : 'Anggota' ?>)
+                                    <?= htmlspecialchars($member['username']) ?> (<?= $member['id'] == $leader_group['leader_id'] ? 'Ketua Kelompok' : 'Anggota' ?>)
                                 </option>
                             <?php endforeach; ?>
                         </select>
                         <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-slate-400">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                            </svg>
                         </div>
                     </div>
                 </div>
@@ -192,11 +194,11 @@ try {
                 <!-- Tombol Submit -->
                 <div class="pt-4 flex gap-4">
                     <a href="task-detail.php?id=<?= $task['id'] ?>"
-                       class="w-1/2 py-3.5 rounded-xl glass hover:bg-white/5 text-slate-300 font-semibold transition-all text-center text-sm">
+                        class="w-1/2 py-3.5 rounded-xl glass hover:bg-white/5 text-slate-300 font-semibold transition-all text-center text-sm">
                         Batal
                     </a>
                     <button type="submit"
-                            class="w-1/2 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition-all shadow-lg shadow-indigo-600/20 text-sm">
+                        class="w-1/2 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition-all shadow-lg shadow-indigo-600/20 text-sm">
                         Simpan Perubahan
                     </button>
                 </div>
@@ -210,4 +212,5 @@ try {
     </footer>
 
 </body>
+
 </html>

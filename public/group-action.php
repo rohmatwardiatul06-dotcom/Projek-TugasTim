@@ -8,9 +8,10 @@ $user = get_current_user_info();
 $action = $_GET['action'] ?? '';
 
 if ($action === 'create_group') {
-    // Hanya Ketua Tim yang dapat membuat kelompok
-    if ($user['role'] !== 'leader') {
-        header("Location: dashboard.php?status=error&msg=" . urlencode("Hanya Ketua Tim yang dapat membuat kelompok baru."));
+    // Siapa saja yang tidak memiliki kelompok bisa membuat kelompok baru (akan otomatis menjadi Ketua)
+    $my_group = get_user_group($pdo, $user['id']);
+    if ($my_group) {
+        header("Location: dashboard.php?status=error&msg=" . urlencode("Anda sudah memiliki kelompok."));
         exit;
     }
 
@@ -33,9 +34,9 @@ if ($action === 'create_group') {
 }
 
 if ($action === 'invite_member') {
-    // Hanya Ketua Tim yang dapat mengundang anggota
-    if ($user['role'] !== 'leader') {
-        header("Location: dashboard.php?status=error&msg=" . urlencode("Hanya Ketua Tim yang dapat mengundang anggota."));
+    // Hanya Ketua Kelompok yang dapat mengundang anggota
+    if (!is_group_leader($pdo, $user['id'])) {
+        header("Location: dashboard.php?status=error&msg=" . urlencode("Hanya Ketua Kelompok yang dapat mengundang anggota."));
         exit;
     }
 
@@ -65,9 +66,10 @@ if ($action === 'invite_member') {
 }
 
 if ($action === 'respond_invitation') {
-    // Hanya Anggota yang merespon undangan
-    if ($user['role'] !== 'member') {
-        header("Location: dashboard.php?status=error&msg=" . urlencode("Hanya Anggota yang dapat merespon undangan kelompok."));
+    // Pengguna yang sudah tergabung dalam kelompok tidak dapat merespon undangan
+    $my_group = get_user_group($pdo, $user['id']);
+    if ($my_group) {
+        header("Location: dashboard.php?status=error&msg=" . urlencode("Anda sudah memiliki kelompok."));
         exit;
     }
 
@@ -100,7 +102,7 @@ if ($action === 'leave_group') {
     try {
         $pdo->beginTransaction();
 
-        if ($user['role'] === 'leader') {
+        if (is_group_leader($pdo, $user['id'])) {
             // Jika leader: hapus kelompok (karena leader keluar, kelompok dibubarkan)
             // Relasi foreign key ON DELETE CASCADE/SET NULL akan membersihkan relasi di database
             $stmt = $pdo->prepare("DELETE FROM groups WHERE id = ?");
@@ -128,6 +130,62 @@ if ($action === 'leave_group') {
         }
         header("Location: dashboard.php?status=error&msg=" . urlencode("Gagal memproses permintaan keluar kelompok: " . $e->getMessage()));
         exit;
+    }
+}
+
+if ($action === 'transfer_leadership') {
+    // Hanya Ketua Kelompok yang dapat memindahkan kepemimpinan
+    if (!is_group_leader($pdo, $user['id'])) {
+        header("Location: dashboard.php?status=error&msg=" . urlencode("Akses ditolak. Anda bukan Ketua Kelompok."));
+        exit;
+    }
+
+    $group = get_user_group($pdo, $user['id']);
+    if (!$group) {
+        header("Location: dashboard.php?status=error&msg=" . urlencode("Kelompok tidak ditemukan."));
+        exit;
+    }
+
+    // Pastikan semua tugas kelompok sudah selesai
+    if (!is_group_tasks_completed($pdo, $group['id'])) {
+        header("Location: dashboard.php?status=error&msg=" . urlencode("Anda tidak dapat mentransfer kepemimpinan karena belum semua tugas diselesaikan."));
+        exit;
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $new_leader_id = $_POST['new_leader_id'] ?? '';
+        if (empty($new_leader_id)) {
+            header("Location: dashboard.php?status=error&msg=" . urlencode("Calon Ketua baru tidak boleh kosong."));
+            exit;
+        }
+
+        // Pastikan calon ketua baru adalah anggota dari kelompok ini
+        $stmt_check = $pdo->prepare("SELECT group_id FROM users WHERE id = ?");
+        $stmt_check->execute([$new_leader_id]);
+        $member_group_id = $stmt_check->fetchColumn();
+
+        if ($member_group_id != $group['id']) {
+            header("Location: dashboard.php?status=error&msg=" . urlencode("Calon Ketua baru harus merupakan anggota kelompok Anda."));
+            exit;
+        }
+
+        try {
+            $pdo->beginTransaction();
+
+            // Update kelompok set leader_id
+            $stmt_update = $pdo->prepare("UPDATE groups SET leader_id = ? WHERE id = ?");
+            $stmt_update->execute([$new_leader_id, $group['id']]);
+
+            $pdo->commit();
+            header("Location: dashboard.php?status=success&msg=" . urlencode("Jabatan Ketua berhasil diserahkan. Anda sekarang menjadi Anggota kelompok!"));
+            exit;
+        } catch (PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            header("Location: dashboard.php?status=error&msg=" . urlencode("Gagal mentransfer kepemimpinan: " . $e->getMessage()));
+            exit;
+        }
     }
 }
 

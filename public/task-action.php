@@ -1,10 +1,17 @@
 <?php
 require_once __DIR__ . '/auth_helper.php';
 
-// Proteksi halaman: Hanya Ketua Tim (leader) yang bisa mengakses operasi CRUD ini
-protect_page(['leader']);
+// Proteksi halaman: Izinkan Ketua Tim (leader) dan Anggota (member)
+protect_page(['leader', 'member']);
 
 $user = get_current_user_info();
+
+// Cek kepemimpinan secara dinamis
+if (!is_group_leader($pdo, $user['id'])) {
+    header("Location: dashboard.php?status=error&msg=" . urlencode("Akses ditolak. Anda bukan Ketua Kelompok."));
+    exit;
+}
+
 $action = $_GET['action'] ?? '';
 
 if ($action === 'create') {
@@ -109,7 +116,7 @@ if ($action === 'edit') {
 
 if ($action === 'delete') {
     $id = $_GET['id'] ?? '';
-    
+
     if (empty($id)) {
         header("Location: dashboard.php?status=error&msg=ID tugas tidak valid.");
         exit;

@@ -5,7 +5,20 @@ $user = get_current_user_info();
 $completed_tasks = [];
 if ($user) {
     try {
-        if ($user['role'] === 'member') {
+        $is_leader = is_group_leader($pdo, $user['id']);
+        if ($is_leader) {
+            // Jika Ketua Kelompok: tampilkan semua tugas selesai di dalam kelompoknya
+            $stmt = $pdo->prepare("
+                SELECT t.*, u.username as assignee_name, g.name as group_name
+                FROM tasks t
+                LEFT JOIN users u ON t.assigned_to = u.id
+                LEFT JOIN groups g ON t.group_id = g.id
+                WHERE t.group_id = ? AND t.status = 'selesai'
+                ORDER BY t.deadline DESC
+            ");
+            $stmt->execute([$user['group_id']]);
+            $completed_tasks = $stmt->fetchAll();
+        } else {
             // Jika Anggota: tampilkan tugas selesai yang ditugaskan ke dirinya
             $stmt = $pdo->prepare("
                 SELECT t.*, u.username as assignee_name, g.name as group_name
@@ -17,18 +30,6 @@ if ($user) {
             ");
             $stmt->execute([$user['id']]);
             $completed_tasks = $stmt->fetchAll();
-        } elseif ($user['role'] === 'leader') {
-            // Jika Ketua Tim: tampilkan semua tugas selesai di dalam kelompoknya
-            $stmt = $pdo->prepare("
-                SELECT t.*, u.username as assignee_name, g.name as group_name
-                FROM tasks t
-                LEFT JOIN users u ON t.assigned_to = u.id
-                LEFT JOIN groups g ON t.group_id = g.id
-                WHERE t.group_id = ? AND t.status = 'selesai'
-                ORDER BY t.deadline DESC
-            ");
-            $stmt->execute([$user['group_id']]);
-            $completed_tasks = $stmt->fetchAll();
         }
     } catch (PDOException $e) {
         // Abaikan
@@ -37,6 +38,7 @@ if ($user) {
 ?>
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -49,6 +51,7 @@ if ($user) {
     <link rel="stylesheet" href="css/style.css">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1'><path d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z'/></svg>">
 </head>
+
 <body class="bg-gradient-to-tr from-slate-950 via-slate-900 to-indigo-950 text-slate-100 min-h-screen font-sans flex flex-col justify-between overflow-x-hidden relative">
 
     <!-- Ornamen Latar Belakang (Glowing Circles) -->
@@ -68,7 +71,12 @@ if ($user) {
 
         <div class="flex items-center gap-4">
             <?php if ($user): ?>
-                <span class="text-sm text-slate-400 hidden sm:inline">Halo, <strong class="text-indigo-300"><?= htmlspecialchars($user['username']) ?></strong> (<?= ucfirst($user['role']) ?>)</span>
+                <?php
+                $my_group = get_user_group($pdo, $user['id']);
+                $is_leader = is_group_leader($pdo, $user['id']);
+                $role_txt = $is_leader ? 'Ketua Kelompok' : ($my_group ? 'Anggota' : 'Pengguna');
+                ?>
+                <span class="text-sm text-slate-400 hidden sm:inline">Halo, <strong class="text-indigo-300"><?= htmlspecialchars($user['username']) ?></strong> (<?= $role_txt ?>)</span>
                 <a href="dashboard.php" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-medium hover:bg-indigo-500 active:scale-95 transition-all shadow-md shadow-indigo-600/20 text-sm">Dashboard</a>
             <?php else: ?>
                 <a href="login.php" class="px-5 py-2.5 rounded-xl text-slate-300 font-medium hover:text-white hover:bg-white/5 transition-all text-sm">Masuk</a>
@@ -80,7 +88,7 @@ if ($user) {
     <!-- Hero Section -->
     <main class="flex-grow flex items-center justify-center px-6 py-12 z-10 relative">
         <div class="max-w-4xl w-full text-center">
-            
+
             <!-- Badge -->
             <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold uppercase tracking-wider mb-6 animate-pulse">
                 <span>⚡ Baru: Fitur Bukti Dokumentasi Tugas</span>
@@ -100,12 +108,16 @@ if ($user) {
                 <?php if ($user): ?>
                     <a href="dashboard.php" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition-all shadow-xl shadow-indigo-600/30 active:scale-98 flex items-center justify-center gap-2">
                         Buka Dashboard Tim
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
+                        </svg>
                     </a>
                 <?php else: ?>
                     <a href="register.php" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition-all shadow-xl shadow-indigo-600/30 active:scale-98 flex items-center justify-center gap-2">
                         Mulai Sekarang - Gratis
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
+                        </svg>
                     </a>
                     <a href="login.php" class="w-full sm:w-auto px-8 py-4 rounded-2xl glass hover:bg-white/10 text-slate-200 font-semibold transition-all active:scale-98">
                         Masuk ke Akun Anda
@@ -118,7 +130,9 @@ if ($user) {
                 <!-- Card 1 -->
                 <div class="glass-card p-6 rounded-2xl hover:border-indigo-500/30 transition-all duration-300 hover:translate-y-[-4px]">
                     <div class="w-12 h-12 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center mb-4">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg>
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path>
+                        </svg>
                     </div>
                     <h3 class="text-lg font-bold mb-2">Papan Kanban Simpel</h3>
                     <p class="text-sm text-slate-400">Papan visual Trello-like yang dibagi ke dalam 4 alur kerja: Belum Mulai, Sedang Dikerjakan, Uji Peninjauan, dan Selesai.</p>
@@ -126,7 +140,9 @@ if ($user) {
                 <!-- Card 2 -->
                 <div class="glass-card p-6 rounded-2xl hover:border-indigo-500/30 transition-all duration-300 hover:translate-y-[-4px]">
                     <div class="w-12 h-12 rounded-xl bg-violet-500/10 text-violet-400 flex items-center justify-center mb-4">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                        </svg>
                     </div>
                     <h3 class="text-lg font-bold mb-2">Pemisahan Peran Jelas</h3>
                     <p class="text-sm text-slate-400">Akses khusus terpisah untuk Admin (manajemen user), Ketua Tim (tambah/edit tugas), dan Anggota (eksekusi tugas).</p>
@@ -134,7 +150,9 @@ if ($user) {
                 <!-- Card 3 -->
                 <div class="glass-card p-6 rounded-2xl hover:border-indigo-500/30 transition-all duration-300 hover:translate-y-[-4px]">
                     <div class="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center mb-4">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                        </svg>
                     </div>
                     <h3 class="text-lg font-bold mb-2">Bukti Dokumentasi</h3>
                     <p class="text-sm text-slate-400">Wajib menyertakan bukti screenshot/file serta catatan kerja pada setiap transisi status sebagai bentuk transparansi tim.</p>
@@ -145,7 +163,9 @@ if ($user) {
                 <div class="mt-16 text-left">
                     <div class="flex items-center gap-3 mb-6">
                         <div class="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-                            <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
                         </div>
                         <h2 class="text-xl font-bold text-white">Bukti Portofolio Tugas Selesai</h2>
                     </div>
@@ -188,4 +208,5 @@ if ($user) {
     </footer>
 
 </body>
+
 </html>

@@ -13,8 +13,8 @@ $success_msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = $_POST['username'] ?? '';
     $password = $_POST['password'] ?? '';
-    $role = $_POST['role'] ?? 'member';
-    
+    $role = 'member';
+
     $result = register_user($pdo, $username, $password, $role);
     if ($result['status']) {
         header("Location: login.php?registered=1");
@@ -26,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ?>
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -38,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="stylesheet" href="css/style.css">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1'><path d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z'/></svg>">
 </head>
+
 <body class="bg-gradient-to-tr from-slate-950 via-slate-900 to-indigo-950 text-slate-100 min-h-screen font-sans flex flex-col justify-between overflow-x-hidden relative">
 
     <!-- Ornamen Latar Belakang -->
@@ -68,7 +70,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <!-- Alert Message -->
                 <?php if (!empty($error_msg)): ?>
                     <div class="mb-5 p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-sm flex items-start gap-2">
-                        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                        </svg>
                         <span><?= htmlspecialchars($error_msg) ?></span>
                     </div>
                 <?php endif; ?>
@@ -77,36 +81,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div>
                         <label for="username" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Username</label>
                         <input type="text" name="username" id="username" required
-                               class="w-full px-4 py-3.5 rounded-xl bg-slate-900/60 border border-slate-700/60 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all text-sm"
-                               placeholder="Buat username unik">
+                            class="w-full px-4 py-3.5 rounded-xl bg-slate-900/60 border border-slate-700/60 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all text-sm"
+                            placeholder="Buat username unik">
                     </div>
 
                     <div>
                         <label for="password" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Password</label>
                         <input type="password" name="password" id="password" required
-                               class="w-full px-4 py-3.5 rounded-xl bg-slate-900/60 border border-slate-700/60 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all text-sm"
-                               placeholder="Minimal 6 karakter">
+                            class="w-full px-4 py-3.5 rounded-xl bg-slate-900/60 border border-slate-700/60 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all text-sm"
+                            placeholder="Minimal 6 karakter">
                     </div>
 
-                    <div>
-                        <label for="role" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Pilih Peran Akun</label>
-                        <div class="relative">
-                            <select name="role" id="role" required
-                                    class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-700/60 text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all text-sm appearance-none cursor-pointer">
-                                <option value="member" selected>Anggota Tim (Member)</option>
-                                <option value="leader">Ketua Tim (Team Leader)</option>
-                            </select>
-                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-slate-400">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                            </div>
-                        </div>
-                        <p class="text-[11px] text-slate-500 mt-1.5">
-                            * Ketua Tim dapat membuat dan mengedit tugas, sedangkan Anggota mengerjakan tugas yang diberikan.
-                        </p>
-                    </div>
+                    <!-- Akun yang terdaftar dapat membuat kelompok baru (otomatis menjadi Ketua) atau bergabung ke kelompok lain sebagai Anggota -->
 
                     <button type="submit"
-                            class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white font-semibold transition-all shadow-lg shadow-indigo-600/30 text-sm">
+                        class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white font-semibold transition-all shadow-lg shadow-indigo-600/30 text-sm">
                         Daftar Akun
                     </button>
                 </form>
@@ -120,4 +109,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </footer>
 
 </body>
+
 </html>

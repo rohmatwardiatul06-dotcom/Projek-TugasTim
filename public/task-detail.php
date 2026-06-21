@@ -24,10 +24,11 @@ if (isset($_GET['status']) && $_GET['status'] === 'error') {
 
 // Ambil data tugas
 try {
-    $stmt = $pdo->prepare("SELECT t.*, u.username as assignee_name, creator.username as creator_name 
+    $stmt = $pdo->prepare("SELECT t.*, u.username as assignee_name, creator.username as creator_name, g.leader_id as group_leader_id
                             FROM tasks t 
                             LEFT JOIN users u ON t.assigned_to = u.id
                             LEFT JOIN users creator ON t.created_by = creator.id
+                            LEFT JOIN groups g ON t.group_id = g.id
                             WHERE t.id = ?");
     $stmt->execute([$task_id]);
     $task = $stmt->fetch();
@@ -60,7 +61,7 @@ try {
 // Cek hak akses untuk perbarui status tugas
 // Anggota yang ditugaskan ATAU Ketua Tim boleh memperbarui
 $is_assigned = ($task['assigned_to'] == $user['id']);
-$is_leader = ($user['role'] === 'leader');
+$is_leader = is_group_leader($pdo, $user['id']);
 $can_update_status = ($is_assigned || $is_leader);
 
 // Proses Update Status & Unggah Bukti
@@ -84,19 +85,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
                 $file_ext = strtolower(pathinfo($file_name, PATHINFO_EXTENSION));
 
                 $allowed_ext = ['png', 'jpg', 'jpeg', 'pdf', 'zip', 'doc', 'docx', 'txt'];
-                
+
                 if (in_array($file_ext, $allowed_ext)) {
                     if ($file_size <= 5 * 1024 * 1024) { // Limit 5MB
                         $new_file_name = uniqid('proof_', true) . '.' . $file_ext;
                         $dest_dir = __DIR__ . '/uploads';
-                        
+
                         // Buat folder jika belum ada
                         if (!file_exists($dest_dir)) {
                             mkdir($dest_dir, 0777, true);
                         }
-                        
+
                         $dest = $dest_dir . '/' . $new_file_name;
-                        
+
                         if (move_uploaded_file($file_tmp, $dest)) {
                             $file_path = 'uploads/' . $new_file_name;
                         } else {
@@ -143,6 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
 ?>
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -155,6 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
     <link rel="stylesheet" href="css/style.css">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1'><path d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z'/></svg>">
 </head>
+
 <body class="bg-gradient-to-tr from-slate-950 via-slate-900 to-indigo-950 text-slate-100 min-h-screen font-sans flex flex-col justify-between overflow-x-hidden relative">
 
     <!-- Ornamen Latar Belakang -->
@@ -179,7 +182,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
             <div class="flex items-center gap-4">
                 <span class="text-sm text-slate-300 font-medium">Masuk sebagai: <strong class="text-indigo-400"><?= htmlspecialchars($user['username']) ?></strong></span>
                 <a href="dashboard.php" class="px-4 py-2 rounded-xl glass hover:bg-white/5 border-slate-700/80 text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+                    </svg>
                     Papan Kanban
                 </a>
             </div>
@@ -192,22 +197,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
         <!-- Back Link & Action Buttons -->
         <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
             <a href="dashboard.php" class="text-xs font-bold text-slate-400 hover:text-white transition-colors flex items-center gap-1.5 uppercase tracking-wider">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path>
+                </svg>
                 Kembali ke Papan
             </a>
 
             <!-- Tombol Edit/Delete Khusus Ketua Tim -->
             <?php if ($is_leader): ?>
                 <div class="flex items-center gap-3">
-                    <a href="task-edit.php?id=<?= $task['id'] ?>" 
-                       class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-all flex items-center gap-1.5">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                    <a href="task-edit.php?id=<?= $task['id'] ?>"
+                        class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-all flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                        </svg>
                         Edit Tugas
                     </a>
-                    <a href="task-action.php?action=delete&id=<?= $task['id'] ?>" 
-                       onclick="return confirm('Apakah Anda yakin ingin menghapus tugas ini?')"
-                       class="px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-semibold transition-all flex items-center gap-1.5">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    <a href="task-action.php?action=delete&id=<?= $task['id'] ?>"
+                        onclick="return confirm('Apakah Anda yakin ingin menghapus tugas ini?')"
+                        class="px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-semibold transition-all flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                        </svg>
                         Hapus Tugas
                     </a>
                 </div>
@@ -217,23 +228,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
         <!-- Alert Notification -->
         <?php if (!empty($success_msg)): ?>
             <div class="mb-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-sm flex items-start gap-2">
-                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
                 <span><?= $success_msg ?></span>
             </div>
         <?php endif; ?>
 
         <?php if (!empty($error_msg)): ?>
             <div class="mb-6 p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-sm flex items-start gap-2">
-                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                </svg>
                 <span><?= $error_msg ?></span>
             </div>
         <?php endif; ?>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-            
+
             <!-- KOLOM KIRI: Detail Tugas -->
             <div class="lg:col-span-2 space-y-6">
-                
+
                 <!-- Detail Card -->
                 <div class="glass-dark p-6 sm:p-8 rounded-3xl border border-white/10 shadow-xl">
                     <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
@@ -292,7 +307,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
                                 </div>
                                 <div>
                                     <span class="block font-semibold text-white"><?= htmlspecialchars($task['assignee_name'] ?? 'Belum Ditugaskan') ?></span>
-                                    <span class="text-[10px] text-slate-400 capitalize"><?= $task['assigned_role'] === 'leader' ? 'Ketua Tim' : 'Anggota' ?></span>
+                                    <span class="text-[10px] text-slate-400 capitalize"><?= $task['assigned_to'] == $task['group_leader_id'] ? 'Ketua Kelompok' : 'Anggota' ?></span>
                                 </div>
                             </div>
                         </div>
@@ -300,7 +315,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
                         <div>
                             <span class="block text-slate-500 mb-1">BATAS WAKTU (DEADLINE)</span>
                             <div class="flex items-center gap-2">
-                                <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                                <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                                </svg>
                                 <span class="font-semibold text-white"><?= date('d F Y', strtotime($task['deadline'])) ?></span>
                             </div>
                         </div>
@@ -323,7 +340,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
                 <!-- Histori / Timeline Dokumentasi & Bukti Pengerjaan -->
                 <div class="glass-dark p-6 sm:p-8 rounded-3xl border border-white/10 shadow-xl">
                     <h3 class="text-lg font-bold mb-6 text-white flex items-center gap-2">
-                        <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
                         Riwayat Kemajuan & Bukti Kerja
                     </h3>
 
@@ -354,7 +373,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
                                             <div class="flex items-center gap-2">
                                                 <span class="text-xs font-semibold text-white"><?= htmlspecialchars($doc['username']) ?></span>
                                                 <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 capitalize">
-                                                    <?= $doc['role'] === 'leader' ? 'Ketua Tim' : 'Anggota' ?>
+                                                    <?= $doc['user_id'] == $task['group_leader_id'] ? 'Ketua Kelompok' : 'Anggota' ?>
                                                 </span>
                                             </div>
                                             <span class="text-[10px] text-slate-500"><?= date('d M Y - H:i', strtotime($doc['created_at'])) ?></span>
@@ -376,10 +395,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
                                         <?php if (!empty($doc['file_path'])): ?>
                                             <div class="pt-3 border-t border-slate-800/80">
                                                 <h5 class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Lampiran Bukti</h5>
-                                                
-                                                <?php 
+
+                                                <?php
                                                 $ext = strtolower(pathinfo($doc['file_path'], PATHINFO_EXTENSION));
-                                                if (in_array($ext, ['png', 'jpg', 'jpeg'])): 
+                                                if (in_array($ext, ['png', 'jpg', 'jpeg'])):
                                                 ?>
                                                     <!-- Thumbnail Gambar Bukti -->
                                                     <div class="max-w-xs rounded-xl overflow-hidden border border-slate-800 bg-slate-950 p-1 mb-2">
@@ -388,8 +407,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
                                                 <?php endif; ?>
 
                                                 <a href="<?= htmlspecialchars($doc['file_path']) ?>" target="_blank"
-                                                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-750 text-[10px] font-bold text-slate-200 transition-colors">
-                                                    <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-750 text-[10px] font-bold text-slate-200 transition-colors">
+                                                    <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                                                    </svg>
                                                     Unduh / Lihat Berkas (<?= strtoupper($ext) ?>)
                                                 </a>
                                             </div>
@@ -405,7 +426,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
 
             <!-- KOLOM KANAN: Update Status & Unggah Bukti -->
             <div class="space-y-6">
-                
+
                 <?php if ($can_update_status): ?>
                     <div class="glass-dark p-6 rounded-3xl border border-white/10 shadow-xl sticky top-24">
                         <h3 class="text-lg font-bold mb-2 text-white">Perbarui Progres Tugas</h3>
@@ -417,14 +438,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
                                 <label for="status" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Pilih Status Baru</label>
                                 <div class="relative">
                                     <select name="status" id="status" required
-                                            class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-indigo-500 text-sm appearance-none cursor-pointer">
+                                        class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-indigo-500 text-sm appearance-none cursor-pointer">
                                         <option value="belum_mulai" <?= $task['status'] === 'belum_mulai' ? 'selected' : '' ?>>Belum Mulai</option>
                                         <option value="sedang_dikerjakan" <?= $task['status'] === 'sedang_dikerjakan' ? 'selected' : '' ?>>Sedang Dikerjakan</option>
                                         <option value="uji_peninjauan" <?= $task['status'] === 'uji_peninjauan' ? 'selected' : '' ?>>Uji Peninjauan</option>
                                         <option value="selesai" <?= $task['status'] === 'selesai' ? 'selected' : '' ?>>Selesai</option>
                                     </select>
                                     <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-slate-400">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                        </svg>
                                     </div>
                                 </div>
                             </div>
@@ -433,27 +456,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
                             <div>
                                 <label for="notes" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Catatan Kemajuan / Dokumentasi</label>
                                 <textarea name="notes" id="notes" rows="4" required
-                                          class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-xs leading-relaxed"
-                                          placeholder="Jelaskan apa saja yang telah dikerjakan pada progres ini..."></textarea>
+                                    class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-xs leading-relaxed"
+                                    placeholder="Jelaskan apa saja yang telah dikerjakan pada progres ini..."></textarea>
                             </div>
 
                             <!-- Berkas Bukti (Screenshot / ZIP / PDF) -->
                             <div>
                                 <label for="proof_file" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Unggah File Bukti (Opsional)</label>
                                 <input type="file" name="proof_file" id="proof_file"
-                                       class="w-full text-xs text-slate-400 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 file:cursor-pointer cursor-pointer bg-slate-900 border border-slate-700 p-2 rounded-xl">
+                                    class="w-full text-xs text-slate-400 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 file:cursor-pointer cursor-pointer bg-slate-900 border border-slate-700 p-2 rounded-xl">
                                 <p class="text-[10px] text-slate-500 mt-1.5">Mendukung format gambar (JPG/PNG), PDF, atau ZIP. Maksimal 5MB.</p>
                             </div>
 
                             <button type="submit" name="update_status"
-                                    class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition-all shadow-lg shadow-indigo-600/20 text-xs active:scale-[0.98]">
+                                class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition-all shadow-lg shadow-indigo-600/20 text-xs active:scale-[0.98]">
                                 Simpan Progres & Unggah Bukti
                             </button>
                         </form>
                     </div>
                 <?php else: ?>
                     <div class="glass-dark p-6 rounded-3xl border border-white/10 shadow-xl text-center">
-                        <svg class="w-12 h-12 text-slate-600 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                        <svg class="w-12 h-12 text-slate-600 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+                        </svg>
                         <h4 class="text-sm font-semibold text-slate-300 mb-1">Akses Terkunci</h4>
                         <p class="text-xs text-slate-500">Hanya Ketua Tim atau anggota yang ditugaskan ke tugas ini yang dapat memperbarui progres dan mengunggah bukti.</p>
                     </div>
@@ -471,4 +496,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
     </footer>
 
 </body>
+
 </html>
